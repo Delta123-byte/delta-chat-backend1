@@ -237,10 +237,10 @@ def login():
             "success": True,
             "message": "Login successful!",
             "user": {
-                    "id": user[0],
+                    "id": user[4],
                     "username": user[1],
                     "email": user[2],
-                    "qr_id": user[4]
+                    "user_id": user[0]
        }
 
         }), 200
