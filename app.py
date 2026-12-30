@@ -50,30 +50,34 @@ def create_tables():
         )
     """)
 
-    columns = [
+        columns = [
         row[1] for row in connection.execute(
             "PRAGMA table_info(accounts)"
         ).fetchall()
     ]
-
-    if "email" not in columns:
-        connection.execute(
-            "ALTER TABLE accounts ADD COLUMN email TEXT"
-        )
-
-    if "qr_id" not in columns:
-        connection.execute(
-            "ALTER TABLE accounts ADD COLUMN qr_id TEXT"
-        )
-
-    connection.execute("""
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_email
-        ON accounts(email)
+    
+    if "reset_token_hash" not in columns:
+        connection.execute("""
+        ALTER TABLE accounts
+        ADD COLUMN reset_token_hash TEXT
     """)
 
-    connection.execute("""
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_qr_id
-        ON accounts(qr_id)
+    if "reset_token_expires" not in columns:
+        connection.execute("""
+        ALTER TABLE accounts
+        ADD COLUMN reset_token_expires TEXT
+    """)
+
+    if "email" not in columns:
+        connection.execute("""
+        ALTER TABLE accounts
+        ADD COLUMN email TEXT
+    """)
+
+    if "qr_id" not in columns:
+        connection.execute("""
+        ALTER TABLE accounts
+        ADD COLUMN qr_id TEXT
     """)
 
     existing_users = connection.execute(
