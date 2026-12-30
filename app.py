@@ -1,5 +1,11 @@
 from flask import Flask, request, session, redirect, url_for, jsonify
 import sqlite3
+import secrets
+import hashlib
+import smtplib
+from email.message import EmailMessage
+from urllib.parse import urlencode
+from datetime import datetime, timedelta, timezone
 import os
 from flask_cors import CORS
 from werkzeug.security import generate_password_hash, check_password_hash
