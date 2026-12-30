@@ -125,7 +125,216 @@ def create_tables():
     connection.close()
 
 create_tables()
+def send_reset_email(email, reset_link):
 
+    message = EmailMessage()
+
+    message["Subject"] = "DELTA Password Reset"
+    message["From"] = os.environ["SMTP_EMAIL"]
+    message["To"] = email
+
+    message.set_content(f"""
+Hello,
+
+We received a request to reset your DELTA password.
+
+Use the link below to create a new password:
+
+{reset_link}
+
+This link expires in 15 minutes.
+
+If you did not request this reset, you can ignore this email.
+
+DELTA Team
+""")
+
+    with smtplib.SMTP_SSL(
+        "smtp.gmail.com", 465
+    ) as server:
+
+        server.login(
+            os.environ["SMTP_EMAIL"],
+            os.environ["SMTP_APP_PASSWORD"]
+        )
+
+        server.send_message(message)
+@app.route("/api/forgot-password", methods=["POST"])
+def forgot_password():
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "success": False,
+            "message": "Invalid request."
+        }), 400
+
+    email = data.get("email")
+
+    if not isinstance(email, str) or not email.strip():
+        return jsonify({
+            "success": False,
+            "message": "Email is required."
+        }), 400
+
+    email = email.strip().lower()
+
+    connection = sqlite3.connect(DB_PATH)
+
+    try:
+        user = connection.execute(
+            "SELECT id FROM accounts WHERE email = ?",
+            (email,)
+        ).fetchone()
+
+        if user is None:
+            return jsonify({
+                "success": True,
+                "message": "If the account exists, a reset link will be sent."
+            }), 200
+
+        token = secrets.token_urlsafe(32)
+
+        token_hash = hashlib.sha256(
+            token.encode()
+        ).hexdigest()
+
+        expires = (
+            datetime.now(timezone.utc) +
+            timedelta(minutes=15)
+        ).isoformat()
+
+        connection.execute(
+            """
+            UPDATE accounts
+            SET reset_token_hash = ?,
+                reset_token_expires = ?
+            WHERE id = ?
+            """,
+            (token_hash, expires, user[0])
+        )
+
+        connection.commit()
+
+    finally:
+        connection.close()
+
+    reset_url = os.environ["FRONTEND_RESET_URL"]
+
+    reset_link = (
+        reset_url + "?" + urlencode({"token": token})
+    )
+
+    try:
+        send_reset_email(email, reset_link)
+
+    except Exception:
+        app.logger.exception("Password reset email failed")
+
+        return jsonify({
+            "success": False,
+            "message": "Unable to send reset email."
+        }), 500
+
+    return jsonify({
+        "success": True,
+        "message": "If the account exists, a reset link will be sent."
+    }), 200
+@app.route("/api/reset-password", methods=["POST"])
+def reset_password():
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "success": False,
+            "message": "Invalid request."
+        }), 400
+
+    token = data.get("token")
+    new_password = data.get("new_password")
+
+    if not isinstance(token, str) or not isinstance(new_password, str):
+        return jsonify({
+            "success": False,
+            "message": "Token and new password are required."
+        }), 400
+
+    if len(new_password) < 8:
+        return jsonify({
+            "success": False,
+            "message": "Password must have at least 8 characters."
+        }), 400
+
+    token_hash = hashlib.sha256(
+        token.encode()
+    ).hexdigest()
+
+    connection = sqlite3.connect(DB_PATH)
+
+    try:
+        user = connection.execute(
+            """
+            SELECT id, reset_token_expires
+            FROM accounts
+            WHERE reset_token_hash = ?
+            """,
+            (token_hash,)
+        ).fetchone()
+
+        if user is None:
+            return jsonify({
+                "success": False,
+                "message": "Invalid or expired reset link."
+            }), 400
+
+        try:
+            expires = datetime.fromisoformat(
+                user[1]
+            )
+
+            if expires.tzinfo is None:
+                expires = expires.replace(
+                    tzinfo=timezone.utc
+                )
+
+        except (ValueError, TypeError):
+            return jsonify({
+                "success": False,
+                "message": "Invalid or expired reset link."
+            }), 400
+
+        if datetime.now(timezone.utc) >= expires:
+            return jsonify({
+                "success": False,
+                "message": "Invalid or expired reset link."
+            }), 400
+
+        password_hash = generate_password_hash(
+            new_password
+        )
+
+        connection.execute(
+            """
+            UPDATE accounts
+            SET password_hash = ?,
+                reset_token_hash = NULL,
+                reset_token_expires = NULL
+            WHERE id = ?
+            """,
+            (password_hash, user[0])
+        )
+
+        connection.commit()
+
+        return jsonify({
+            "success": True,
+            "message": "Password reset successfully!"
+        }), 200
+
+    finally:
+        connection.close()
 @app.route("/register", methods=["POST"])
 def register():
 
