@@ -50,10 +50,10 @@ def create_tables():
         )
     """)
 
-        columns = [
-        row[1] for row in connection.execute(
+    columns = [
+      row[1] for row in connection.execute(
             "PRAGMA table_info(accounts)"
-        ).fetchall()
+      ).fetchall()
     ]
     
     if "reset_token_hash" not in columns:
