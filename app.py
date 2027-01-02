@@ -436,7 +436,7 @@ def register():
     if len(username) < 4:
         return jsonify({
             "success": False,
-            "message": "Username must have at least 3 characters."
+            "message": "Username must have at least 4 characters."
         }), 400
 
     if len(password) < 8:
