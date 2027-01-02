@@ -241,6 +241,74 @@ def forgot_password():
         "success": True,
         "message": "If the account exists, a reset link will be sent."
     }), 200
+@app.route("/api/verify-reset-token", methods=["POST"])
+def verify_reset_token():
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "success": False,
+            "message": "Invalid request."
+        }), 400
+
+    token = data.get("token")
+
+    if not isinstance(token, str) or not token:
+        return jsonify({
+            "success": False,
+            "message": "Reset token is required."
+        }), 400
+
+    token_hash = hashlib.sha256(
+        token.encode()
+    ).hexdigest()
+
+    connection = sqlite3.connect(DB_PATH)
+
+    try:
+        user = connection.execute(
+            """
+            SELECT reset_token_expires
+            FROM accounts
+            WHERE reset_token_hash = ?
+            """,
+            (token_hash,)
+        ).fetchone()
+
+    finally:
+        connection.close()
+
+    if user is None:
+        return jsonify({
+            "success": False,
+            "message": "Invalid or expired reset link."
+        }), 400
+
+    try:
+        expires = datetime.fromisoformat(user[0])
+
+        if expires.tzinfo is None:
+            expires = expires.replace(
+                tzinfo=timezone.utc
+            )
+
+    except (ValueError, TypeError):
+        return jsonify({
+            "success": False,
+            "message": "Invalid or expired reset link."
+        }), 400
+
+    if datetime.now(timezone.utc) >= expires:
+        return jsonify({
+            "success": False,
+            "message": "Invalid or expired reset link."
+        }), 400
+
+    return jsonify({
+        "success": True,
+        "message": "Reset link is valid."
+    }), 200
 @app.route("/api/reset-password", methods=["POST"])
 def reset_password():
 
