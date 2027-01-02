@@ -365,7 +365,7 @@ def register():
             "message": "All fields are required."
         }), 400
 
-    if len(username) < 3:
+    if len(username) < 4:
         return jsonify({
             "success": False,
             "message": "Username must have at least 3 characters."
